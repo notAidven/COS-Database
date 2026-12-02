@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Community-Owned Solar Database</title>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="preload" as="style" onload="this.onload=null;this.rel='stylesheet'" />
+  <script id="chart-library" src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js" async></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -407,6 +407,8 @@
       justify-content: center;
       transition: all 0.15s;
     }
+    .view-label { display: none; }
+
     .view-toggle button.active {
       background: var(--bg);
       color: var(--accent);
@@ -519,6 +521,53 @@
       color: var(--text-dim);
     }
     .card-empty .empty-icon { font-size: 36px; margin-bottom: 12px; }
+
+    .advanced-filters, .filter-options { display: contents; }
+    .advanced-filters summary { display: none; }
+
+    html[data-viewport-embed] .page-nav { position: sticky; top: 0; z-index: 20; background: var(--surface); }
+    html[data-viewport-embed] :is(.card-grid, .table-wrap) { max-height: none; }
+
+    @media (max-width: 700px), (max-height: 540px) {
+      .header { padding: 12px 14px; gap: 8px 14px; align-items: center; }
+      .header-title { flex-basis: 100%; order: -1; min-width: 0; }
+      .header-title h1 { font-size: 18px; }
+      .header-stats { display: none; }
+      .page-nav { padding: 0 8px; }
+      .page-tab { min-height: 44px; padding: 8px 14px; font-size: 14px; }
+      .ov-wrap { padding: 12px 14px; gap: 12px; }
+      .ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr)); gap: 8px; }
+      .ov-card { min-width: 0; padding: 10px; }
+      .ov-card-val { font-size: 21px; }
+      .ov-section { min-width: 0; padding: 12px; }
+      .chart-container { height: clamp(140px, 65vh, 240px); }
+      .pivot-table { min-width: 420px; }
+
+      .filters { padding: 8px 14px; gap: 8px; }
+      .search-group { flex: 1 1 100%; }
+      .search-group input { width: 100%; min-width: 0; }
+      .filters :is(select, input) { min-height: 42px; font-size: 16px; }
+      .filters select { min-width: 0; max-width: 100%; }
+      .advanced-filters { display: block; }
+      .advanced-filters summary {
+        display: list-item;
+        padding: 10px;
+        cursor: pointer;
+        color: var(--text-muted);
+      }
+      .advanced-filters[open] { flex-basis: 100%; }
+      .filter-options { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 4px; }
+      .filter-options .filter-group { flex-wrap: wrap; max-width: 100%; }
+      .filter-options .filter-label { color: var(--text-muted); }
+      .btn-reset { margin-left: 0; padding: 6px 8px; min-height: 38px; }
+      .result-count { order: 1; flex-basis: 100%; }
+      .view-toggle button { width: auto; min-height: 34px; padding: 0 8px; font-size: 12px; }
+      .view-icon { display: none; }
+      .view-label { display: inline; }
+      .card-grid { padding: 10px 14px; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 10px; }
+      .card { min-width: 0; padding: 12px; overflow-wrap: anywhere; }
+      .card-header { flex-wrap: wrap; }
+    }
   </style>
 </head>
 <body>
@@ -544,9 +593,9 @@
   </div>
 </div>
 
-<nav class="page-nav">
-  <button class="page-tab active" onclick="showPage('overview')">Overview</button>
-  <button class="page-tab" onclick="showPage('database')">Database</button>
+<nav class="page-nav" aria-label="Database pages">
+  <button class="page-tab active" data-page="overview" aria-current="page" onclick="showPage('overview')">Overview</button>
+  <button class="page-tab" data-page="database" onclick="showPage('database')">Database</button>
 </nav>
 
 <!-- ── Overview page ── -->
@@ -572,7 +621,7 @@
         <div class="ov-card-sub">per project</div>
       </div>
     </div>
-    <div class="ov-section">
+    <div class="ov-section" id="ownership-chart" hidden>
       <div class="ov-section-title">Projects by Ownership Structure</div>
       <div class="chart-container"><canvas id="chart-structure"></canvas></div>
     </div>
@@ -593,36 +642,41 @@
 <div id="page-database" class="page">
 
 <div class="filters">
-  <div class="filter-group">
-    <span class="filter-label">Search</span>
+  <div class="filter-group search-group">
+    <label class="filter-label" for="search">Search</label>
     <input type="text" id="search" placeholder="Project, city, utility…" />
   </div>
-  <div class="filter-group">
-    <span class="filter-label">State</span>
-    <select id="filter-state"><option value="">All states</option></select>
-  </div>
-  <div class="filter-group">
-    <span class="filter-label">Structure</span>
-    <select id="filter-structure"><option value="">All structures</option></select>
-  </div>
-  <div class="filter-group">
-    <span class="filter-label">Util. Type</span>
-    <select id="filter-utility-type"><option value="">All types</option></select>
-  </div>
-  <div class="filter-group">
-    <span class="filter-label">Year</span>
-    <input type="number" id="filter-year-min" placeholder="From" min="2000" max="2030" />
-    <span style="color:var(--text-dim)">–</span>
-    <input type="number" id="filter-year-max" placeholder="To" min="2000" max="2030" />
-  </div>
-  <div class="filter-group">
-    <span class="filter-label">MW-AC ≥</span>
-    <input type="number" id="filter-mw-min" placeholder="0" min="0" step="0.1" style="width:70px" />
-  </div>
+  <details class="advanced-filters" id="advanced-filters" open>
+    <summary>Filters</summary>
+    <div class="filter-options">
+      <div class="filter-group">
+        <label class="filter-label" for="filter-state">State</label>
+        <select id="filter-state"><option value="">All states</option></select>
+      </div>
+      <div class="filter-group">
+        <label class="filter-label" for="filter-structure">Structure</label>
+        <select id="filter-structure"><option value="">All structures</option></select>
+      </div>
+      <div class="filter-group">
+        <label class="filter-label" for="filter-utility-type">Util. Type</label>
+        <select id="filter-utility-type"><option value="">All types</option></select>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Year</span>
+        <input type="number" id="filter-year-min" aria-label="From year" placeholder="From" min="2000" max="2030" />
+        <span style="color:var(--text-dim)">–</span>
+        <input type="number" id="filter-year-max" aria-label="To year" placeholder="To" min="2000" max="2030" />
+      </div>
+      <div class="filter-group">
+        <label class="filter-label" for="filter-mw-min">MW-AC ≥</label>
+        <input type="number" id="filter-mw-min" placeholder="0" min="0" step="0.1" />
+      </div>
+    </div>
+  </details>
   <div class="result-count" id="result-count"><span>—</span> of — shown</div>
   <div class="view-toggle">
-    <button id="btn-table" class="active" onclick="setView('table')" title="Table view">&#9776;</button>
-    <button id="btn-card" onclick="setView('card')" title="Card view">&#9638;</button>
+    <button id="btn-table" class="active" aria-pressed="true" onclick="setView('table')" aria-label="Table view" title="Table view"><span class="view-icon" aria-hidden="true">&#9776;</span><span class="view-label">Table</span></button>
+    <button id="btn-card" aria-pressed="false" onclick="setView('card')" aria-label="Card view" title="Card view"><span class="view-icon" aria-hidden="true">&#9638;</span><span class="view-label">Cards</span></button>
   </div>
   <button class="btn-reset" onclick="resetFilters()">↺ Reset</button>
 </div>
@@ -661,7 +715,16 @@ let MAX_MW = 0;
 let data = [];
 let sortCol = null;
 let sortDir = 1; // 1=asc, -1=desc
+const viewportEmbed = new URLSearchParams(location.search).get('embed') === 'viewport';
+if (viewportEmbed) document.documentElement.dataset.viewportEmbed = '';
+
+const compactLayout = matchMedia('(max-width: 700px), (max-height: 540px)');
+const advancedFilters = document.getElementById('advanced-filters');
+advancedFilters.open = !compactLayout.matches;
+compactLayout.addEventListener('change', (event) => { advancedFilters.open = !event.matches; });
+
 let viewMode = 'table';
+if (compactLayout.matches) setView('card');
 
 // ── Populate filter dropdowns
 function initFilters() {
@@ -715,6 +778,8 @@ function setView(mode) {
     btnTable.classList.add('active');
     btnCard.classList.remove('active');
   }
+  btnTable.setAttribute('aria-pressed', String(mode === 'table'));
+  btnCard.setAttribute('aria-pressed', String(mode === 'card'));
   render();
 }
 
@@ -950,16 +1015,24 @@ fetch(SHEET_URL)
 
 // ── Page switching
 function showPage(name) {
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.page-tab').forEach(t => t.classList.remove('active'));
-  document.getElementById('page-' + name).classList.add('active');
-  document.querySelectorAll('.page-tab').forEach(t => {
-    if (t.textContent.toLowerCase().startsWith(name)) t.classList.add('active');
+  const nav = document.querySelector('.page-nav');
+  const alignNav = viewportEmbed && (compactLayout.matches || nav.getBoundingClientRect().top <= 0);
+  document.querySelectorAll('.page').forEach(page => {
+    page.classList.toggle('active', page.id === 'page-' + name);
   });
+  nav.querySelectorAll('.page-tab').forEach(tab => {
+    const active = tab.dataset.page === name;
+    tab.classList.toggle('active', active);
+    if (active) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  });
+  if (alignNav) {
+    const headerBottom = document.querySelector('.header').getBoundingClientRect().bottom;
+    window.scrollTo({ top: window.scrollY + headerBottom, behavior: 'instant' });
+  }
 }
 
 // ── Overview builder
-let structChart = null;
 function buildOverview() {
   const totalMW = RAW.reduce((s, r) => s + (parseFloat(r['System Size (MW-AC)']) || 0), 0);
   const states  = new Set(RAW.map(r => r['State']).filter(Boolean));
@@ -968,46 +1041,8 @@ function buildOverview() {
   document.getElementById('ov-mw').textContent     = totalMW.toFixed(1);
   document.getElementById('ov-avg').textContent    = (totalMW / RAW.length).toFixed(2);
 
-  // ── Bar chart: projects by Basic Structure
-  const structCounts = {};
-  RAW.forEach(r => {
-    const k = r['Basic Structure'] || 'Unknown';
-    structCounts[k] = (structCounts[k] || 0) + 1;
-  });
-  const structLabels = Object.keys(structCounts).sort((a, b) => structCounts[b] - structCounts[a]);
-  const structVals   = structLabels.map(k => structCounts[k]);
-
-  if (structChart) structChart.destroy();
-  const ctx = document.getElementById('chart-structure').getContext('2d');
-  structChart = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: structLabels,
-      datasets: [{
-        data: structVals,
-        backgroundColor: 'rgba(46,139,87,0.75)',
-        borderColor: '#2e8b57',
-        borderWidth: 1,
-        borderRadius: 4,
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: {
-          ticks: { color: '#8ab08a', font: { family: "'IBM Plex Mono', monospace", size: 11 }, maxRotation: 30 },
-          grid: { color: '#d9ecd9' }
-        },
-        y: {
-          ticks: { color: '#8ab08a', font: { family: "'IBM Plex Mono', monospace", size: 11 } },
-          grid: { color: '#d9ecd9' },
-          beginAtZero: true
-        }
-      }
-    }
-  });
+  if (window.Chart) drawOverviewChart();
+  else document.getElementById('chart-library').addEventListener('load', drawOverviewChart, { once: true });
 
   // ── Ownership models table
   const structures = [...new Set(RAW.map(r => r['Basic Structure']).filter(Boolean))].sort();
@@ -1052,6 +1087,49 @@ function buildOverview() {
       </tr>
     </tbody>`;
 }
+
+function drawOverviewChart() {
+  // ── Bar chart: projects by Basic Structure
+  const structCounts = {};
+  RAW.forEach(r => {
+    const k = r['Basic Structure'] || 'Unknown';
+    structCounts[k] = (structCounts[k] || 0) + 1;
+  });
+  const structLabels = Object.keys(structCounts).sort((a, b) => structCounts[b] - structCounts[a]);
+  const structVals   = structLabels.map(k => structCounts[k]);
+
+  document.getElementById('ownership-chart').hidden = false;
+  const ctx = document.getElementById('chart-structure').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: structLabels,
+      datasets: [{
+        data: structVals,
+        backgroundColor: 'rgba(46,139,87,0.75)',
+        borderColor: '#2e8b57',
+        borderWidth: 1,
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          ticks: { color: '#8ab08a', font: { family: "'IBM Plex Mono', monospace", size: 11 }, maxRotation: 30 },
+          grid: { color: '#d9ecd9' }
+        },
+        y: {
+          ticks: { color: '#8ab08a', font: { family: "'IBM Plex Mono', monospace", size: 11 } },
+          grid: { color: '#d9ecd9' },
+          beginAtZero: true
+        }
+      }
+    }
+  });
+}
 </script>
 
 <footer style="padding:16px 32px;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text-dim);display:flex;flex-direction:column;gap:8px">
@@ -1059,14 +1137,19 @@ function buildOverview() {
   <span>Notice a missing project or an error? Contact us at <a href="mailto:renewable-energy-team@mit.edu" style="color:var(--text-muted);text-decoration:underline">renewable-energy-team@mit.edu</a></span>
 </footer>
 <script>
-  function sendHeight() {
-    const wrapper = document.querySelector('body');
-    const height = Math.ceil(wrapper.getBoundingClientRect().bottom + window.scrollY);
-    window.parent.postMessage({ type: 'cosdb-height', height: height }, '*');
+  if (!viewportEmbed && window.parent !== window) {
+    let previousHeight = 0;
+    function sendHeight() {
+      const height = Math.ceil(document.body.getBoundingClientRect().height);
+      if (height === previousHeight) return;
+      previousHeight = height;
+      window.parent.postMessage({ type: 'cosdb-height', height }, '*');
+    }
+    window.addEventListener('load', sendHeight);
+    window.addEventListener('resize', sendHeight);
+    if ('ResizeObserver' in window) new ResizeObserver(sendHeight).observe(document.body);
+    sendHeight();
   }
-  window.addEventListener('load', sendHeight);
-  window.addEventListener('resize', sendHeight);
-  new ResizeObserver(sendHeight).observe(document.body);
 </script>
 </body>
 </html>
