@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Community-Owned Solar Database</title>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="preload" as="style" onload="this.onload=null;this.rel='stylesheet'" />
-  <script id="chart-library" src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js" async></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -355,10 +354,49 @@
       letter-spacing: 0.7px;
       margin-bottom: 16px;
     }
-    .chart-container { position: relative; height: 240px; }
+    .ownership-bars {
+      display: grid;
+      gap: 14px;
+      list-style: none;
+    }
+    .ownership-bars li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) max-content;
+      align-items: center;
+      gap: 5px 12px;
+    }
+    .ownership-name {
+      font-size: 14px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .ownership-count {
+      font-family: 'IBM Plex Mono', monospace;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      text-align: right;
+    }
+    .ownership-track {
+      grid-column: 1 / -1;
+      height: 9px;
+      background: var(--header-bg);
+      border-radius: 99px;
+    }
+    .ownership-fill {
+      display: block;
+      height: 100%;
+      background: var(--accent2);
+      border-radius: inherit;
+    }
+
+    @media (min-width: 701px) {
+      .ownership-bars li { grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr) 3rem; }
+      .ownership-track { grid-column: 2; grid-row: 1; }
+      .ownership-count { grid-column: 3; grid-row: 1; }
+    }
 
     /* ── Pivot table ── */
-    .pivot-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .pivot-table { width: 100%; min-width: 0; table-layout: auto; border-collapse: collapse; font-size: 12px; }
     .pivot-table th {
       padding: 8px 12px;
       text-align: center;
@@ -540,7 +578,6 @@
       .ov-card { min-width: 0; padding: 10px; }
       .ov-card-val { font-size: 21px; }
       .ov-section { min-width: 0; padding: 12px; }
-      .chart-container { height: clamp(140px, 65vh, 240px); }
       .pivot-table { min-width: 420px; }
 
       .filters { padding: 8px 14px; gap: 8px; }
@@ -621,10 +658,10 @@
         <div class="ov-card-sub">per project</div>
       </div>
     </div>
-    <div class="ov-section" id="ownership-chart" hidden>
-      <div class="ov-section-title">Projects by Ownership Structure</div>
-      <div class="chart-container"><canvas id="chart-structure"></canvas></div>
-    </div>
+    <section class="ov-section" id="ownership-chart" aria-labelledby="ownership-chart-title" hidden>
+      <h2 class="ov-section-title" id="ownership-chart-title">Projects by Ownership Structure</h2>
+      <ul class="ownership-bars" id="ownership-bars" role="list"></ul>
+    </section>
     <div class="ov-section">
       <div class="ov-section-title">Ownership Models</div>
       <div style="overflow-x:auto"><table class="pivot-table" id="pivot-table"></table></div>
@@ -1041,8 +1078,7 @@ function buildOverview() {
   document.getElementById('ov-mw').textContent     = totalMW.toFixed(1);
   document.getElementById('ov-avg').textContent    = (totalMW / RAW.length).toFixed(2);
 
-  if (window.Chart) drawOverviewChart();
-  else document.getElementById('chart-library').addEventListener('load', drawOverviewChart, { once: true });
+  drawOverviewChart();
 
   // ── Ownership models table
   const structures = [...new Set(RAW.map(r => r['Basic Structure']).filter(Boolean))].sort();
@@ -1089,46 +1125,44 @@ function buildOverview() {
 }
 
 function drawOverviewChart() {
-  // ── Bar chart: projects by Basic Structure
-  const structCounts = {};
-  RAW.forEach(r => {
-    const k = r['Basic Structure'] || 'Unknown';
-    structCounts[k] = (structCounts[k] || 0) + 1;
-  });
-  const structLabels = Object.keys(structCounts).sort((a, b) => structCounts[b] - structCounts[a]);
-  const structVals   = structLabels.map(k => structCounts[k]);
+  const counts = new Map();
+  for (const project of RAW) {
+    const structure = project['Basic Structure'] || 'Unknown';
+    counts.set(structure, (counts.get(structure) ?? 0) + 1);
+  }
 
-  document.getElementById('ownership-chart').hidden = false;
-  const ctx = document.getElementById('chart-structure').getContext('2d');
-  new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: structLabels,
-      datasets: [{
-        data: structVals,
-        backgroundColor: 'rgba(46,139,87,0.75)',
-        borderColor: '#2e8b57',
-        borderWidth: 1,
-        borderRadius: 4,
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: {
-          ticks: { color: '#8ab08a', font: { family: "'IBM Plex Mono', monospace", size: 11 }, maxRotation: 30 },
-          grid: { color: '#d9ecd9' }
-        },
-        y: {
-          ticks: { color: '#8ab08a', font: { family: "'IBM Plex Mono', monospace", size: 11 } },
-          grid: { color: '#d9ecd9' },
-          beginAtZero: true
-        }
-      }
-    }
+  const sortedCounts = Array.from(counts).sort((a, b) => b[1] - a[1]);
+  const chart = document.getElementById('ownership-chart');
+  if (!sortedCounts.length) {
+    chart.hidden = true;
+    return;
+  }
+
+  const maxCount = sortedCounts[0][1];
+  const rows = sortedCounts.map(([structure, count]) => {
+    const row = document.createElement('li');
+    const label = document.createElement('span');
+    label.className = 'ownership-name';
+    label.textContent = structure;
+
+    const value = document.createElement('span');
+    value.className = 'ownership-count';
+    value.textContent = count.toLocaleString();
+
+    const track = document.createElement('span');
+    track.className = 'ownership-track';
+    track.setAttribute('aria-hidden', 'true');
+    const fill = document.createElement('span');
+    fill.className = 'ownership-fill';
+    fill.style.width = `${count / maxCount * 100}%`;
+    track.append(fill);
+
+    row.append(label, value, track);
+    return row;
   });
+
+  document.getElementById('ownership-bars').replaceChildren(...rows);
+  chart.hidden = false;
 }
 </script>
 
